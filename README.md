@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>Mapeie, documente e acompanhe a saúde da sua infraestrutura de engenharia — num app desktop local-first.</strong>
+  <strong>A local-first desktop app for mapping, documenting, and monitoring engineering infrastructure — no server required.</strong>
 </p>
 
 <p align="center">
@@ -16,126 +16,146 @@
   <a href="#"><img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white"></a>
   <a href="#"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white"></a>
   <a href="#"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-local--first-003B57?logo=sqlite&logoColor=white"></a>
-  <a href="#"><img alt="Status" src="https://img.shields.io/badge/status-em%20desenvolvimento-yellow"></a>
+  <a href="#"><img alt="Status" src="https://img.shields.io/badge/status-active%20development-yellow"></a>
 </p>
 
 ---
 
-**Nervum Desktop** é a versão desktop do Nervum: uma ferramenta para times de
-engenharia mapearem seus sistemas (serviços, bancos, filas) e as relações
-entre eles, com documentação, fluxogramas de processo, diagramas de banco e
-um financeiro operacional simples — tudo num único binário, sem depender de
-um backend remoto.
+## What this is
 
-É a evolução nativa de [`nervum-django`](../nervum-django) (API) +
-[`nervum-ui`](../nervum-ui) (SPA React), reconstruída como um app **Wails
-(Go) + React**, local-first: cada instalação guarda seus próprios dados em
-SQLite, sem servidor para manter no ar.
+**Nervum** helps engineering teams map their systems — services, databases,
+queues — and the relationships between them, alongside internal docs,
+process flowcharts, ER diagrams, and a lightweight payables ledger.
 
-## Índice
+**Nervum Desktop** is a full rewrite of the original web product
+(`nervum-django` + `nervum-ui`, a Django/Ninja + React SaaS) into a single
+**native desktop binary** built with **Go, Wails v2, and React** — no
+backend to deploy, no database to provision. Every install owns its own
+local SQLite database.
 
-- [Features](#features)
-- [Stack](#stack)
-- [Como rodar](#como-rodar)
-- [Estrutura do projeto](#estrutura-do-projeto)
-- [Roadmap](#roadmap)
-- [Contribuindo](#contribuindo)
-- [Licença](#licença)
+This repository is both a working app and a case study in **porting a
+multi-tenant web SaaS to a local-first desktop architecture**: replacing a
+Postgres-backed REST API with typed Go↔TypeScript function calls, trading
+Celery/cron for in-process goroutines, and re-deriving business logic
+(billing entitlements, recurring payables, health checks) without a server
+to lean on.
 
-## Features
+## Engineering highlights
 
-| Módulo | O que faz | Status |
+- **Typed boundary, no REST layer** — the frontend calls Go directly through
+  Wails-generated TypeScript bindings (`wailsjs/go/...`); no HTTP, no JSON
+  schema drift between client and server.
+- **Local-first by design** — [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite)
+  (a pure-Go SQLite driver, no cgo) keeps the binary portable across
+  platforms with zero native dependencies; migrations are embedded with
+  `embed.FS` and applied on startup.
+- **Cron → goroutine** — the entity health-check sweep that used to run as a
+  Django management command behind an external cron now runs as a
+  `time.Ticker` loop inside the app process, emitting events the UI can
+  subscribe to.
+- **Idempotent scheduling logic** — the payables module ports the original
+  due-date/recurrence math (monthly/yearly clamping, e.g. day 31 falling
+  back to the last day of February) with a `UNIQUE(account_id, period)`
+  constraint so re-running the materializer never double-books an entry.
+- **Tested at the service layer** — business logic (e.g. `internal/auth`)
+  is covered by Go tests that exercise the real SQLite path end-to-end
+  (register → wrong password rejected → login → session → logout),
+  independent of the UI.
+
+## Feature status
+
+| Module | What it does | Status |
 |---|---|---|
-| 🔐 Auth | Registro, login e sessão local (bcrypt) | ✅ |
-| 🏢 Organizations | Dados do workspace local | ✅ |
-| 🌐 Environments | Ambientes (prod/staging/dev) por organização | ✅ |
-| 🗺️ Entities & Relationships | Mapa de sistemas + health check periódico | ✅ (backend) / 🚧 (canvas) |
-| 💸 Payables | Contas a pagar recorrentes, com geração automática de lançamentos | ✅ |
-| 👥 Teams | Times e papéis granulares de acesso | 🧩 estrutura pronta |
-| 📄 Docs | Wiki interna em Markdown | 🧩 estrutura pronta |
-| 🔀 Flows | Fluxogramas de processo | 🧩 estrutura pronta |
-| 🧬 Schemas | Diagramas ER + import de DDL | 🧩 estrutura pronta |
-| 🔌 Integrations | GitHub, Google Cloud, Sentry, Jira | 🧩 estrutura pronta |
-| 💳 Billing | Planos e assinatura (Stripe) | 🧩 estrutura pronta |
+| 🔐 Auth | Local registration, login, bcrypt-backed sessions | ✅ |
+| 🏢 Organizations | Local workspace settings | ✅ |
+| 🌐 Environments | Environments (prod/staging/dev) per organization | ✅ |
+| 🗺️ Entities & Relationships | System map graph + periodic health checks | ✅ backend / 🚧 canvas UI |
+| 💸 Payables | Recurring accounts with automatic entry generation | ✅ |
+| 👥 Teams | Teams and granular access roles | 🧩 scaffolded |
+| 📄 Docs | Internal Markdown wiki | 🧩 scaffolded |
+| 🔀 Flows | Process flowcharts | 🧩 scaffolded |
+| 🧬 Schemas | ER diagrams + DDL import | 🧩 scaffolded |
+| 🔌 Integrations | GitHub, Google Cloud, Sentry, Jira | 🧩 scaffolded |
+| 💳 Billing | Plans and subscription (Stripe) | 🧩 scaffolded |
 
-> ✅ funcional · 🚧 em progresso · 🧩 schema e pacote Go criados, lógica a implementar
+> ✅ working · 🚧 in progress · 🧩 Go package + DB schema in place, business logic not yet implemented
 
-Veja o [ROADMAP.md](ROADMAP.md) para o plano completo, fase a fase.
+See **[ROADMAP.md](ROADMAP.md)** for the full migration plan, phase by phase.
 
-## Stack
+## Tech stack
 
 **Backend**
 - [Go](https://go.dev/) 1.25+
-- [Wails v2](https://wails.io/) — empacota o Go + a webview nativa do SO num único binário
-- SQLite ([`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite), driver puro em Go, sem cgo) via [`sqlx`](https://github.com/jmoiron/sqlx)
+- [Wails v2](https://wails.io/) — bundles the Go backend and the OS-native webview into a single binary
+- SQLite via [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite) (pure Go, no cgo) + [`sqlx`](https://github.com/jmoiron/sqlx)
 
 **Frontend**
 - React 19 + TypeScript, Vite
-- Tailwind CSS 4
-- Radix UI (componentes estilo shadcn)
-- React Router 7 (`HashRouter`)
-- `@xyflow/react` (mapa de sistemas), Recharts (gráficos), React Hook Form + Zod
+- Tailwind CSS 4, Radix UI (shadcn-style components)
+- React Router 7
+- `@xyflow/react` (system map canvas), Recharts, React Hook Form + Zod
+- Self-hosted Inter / JetBrains Mono (no CDN dependency — this is a desktop app)
 
-## Como rodar
+## Getting started
 
-Pré-requisitos: [Go](https://go.dev/dl/) 1.25+, [Node.js](https://nodejs.org/) 20+ e o [Wails CLI](https://wails.io/docs/gettingstarted/installation):
+Prerequisites: [Go](https://go.dev/dl/) 1.25+, [Node.js](https://nodejs.org/) 20+, and the [Wails CLI](https://wails.io/docs/gettingstarted/installation):
 
 ```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@latest
 ```
 
-Clone e rode em modo de desenvolvimento (hot-reload do frontend + backend Go):
+Clone and run in dev mode (hot reload for both the Go backend and the frontend):
 
 ```bash
-git clone <este-repositório>
+git clone <this-repository>
 cd nervum-desktop
 make dev
 ```
 
-Para gerar o binário/`.app` distribuível:
+Build a distributable binary:
 
 ```bash
 make build
-# saída em build/bin/
+# output in build/bin/
 ```
 
-Outros comandos úteis estão no [`Makefile`](Makefile) (`make test`, `make generate`, `make clean`).
+See the [`Makefile`](Makefile) for all available targets (`make test`, `make generate`, `make clean`).
 
-## Estrutura do projeto
+## Project structure
 
 ```text
 nervum-desktop/
-├── app.go                  # App struct do Wails, bootstrap e ciclo de vida
-├── main.go                 # Entry point, janela e bind dos services
+├── app.go                  # Wails App struct, bootstrap and lifecycle
+├── main.go                 # Entry point, window, service bindings
 ├── internal/
-│   ├── db/                 # Conexão SQLite + migrations embarcadas
-│   ├── models/              # Structs de domínio compartilhadas
-│   ├── auth/                 # Registro, login, sessão
-│   ├── organizations/         # Workspace local
-│   ├── environments/           # Ambientes
-│   ├── entities/                # Mapa de sistemas + health check
-│   ├── payables/                  # Contas a pagar
+│   ├── db/                 # SQLite connection + embedded migrations
+│   ├── models/              # Shared domain structs
+│   ├── auth/                 # Registration, login, sessions
+│   ├── organizations/         # Local workspace
+│   ├── environments/           # Environments
+│   ├── entities/                # System map + health checks
+│   ├── payables/                  # Payables ledger
 │   └── teams|docs|flows|schemas|integrations|billing|internaladmin/
-│       # módulos com schema e pacote Go prontos, lógica a implementar
+│       # scaffolded modules: DB schema and Go package in place
 └── frontend/
     └── src/
-        ├── app/layouts/      # AppLayout, DashboardLayout, ProtectedRoute
-        ├── app/pages/        # Uma página por rota (ver ROADMAP.md)
-        ├── components/ui/    # Botão, card, input, label, badge (Radix + cva)
-        └── context/          # AuthContext ligado aos bindings do Wails
+        ├── app/layouts/      # AppLayout, DashboardLayout, AuthLayout, ProtectedRoute
+        ├── app/pages/        # One page per route (see ROADMAP.md)
+        ├── components/ui/    # Button, card, input, label, badge (Radix + cva)
+        └── context/          # AuthContext wired to the real Wails bindings
 ```
 
 ## Roadmap
 
-O plano de migração completo — decisões de arquitetura, paridade de páginas
-com o `nervum-ui` e as fases de implementação — está em
+The full migration plan — architecture decisions, page-by-page parity with
+the original `nervum-ui`, and implementation phases — lives in
 **[ROADMAP.md](ROADMAP.md)**.
 
-## Contribuindo
+## Contributing
 
-Projeto em estágio inicial de migração. Issues e PRs são bem-vindos,
-especialmente nos módulos ainda marcados como 🧩 no roadmap.
+This project is in the early stages of a web-to-desktop migration. Issues
+and PRs are welcome, especially on the modules still marked 🧩 in the roadmap.
 
-## Licença
+## License
 
-A definir.
+TBD.
